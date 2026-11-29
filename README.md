@@ -1,22 +1,56 @@
 # dserver-client
 
-TypeScript/JavaScript client for the dserver signed URL API. Enables web applications to download and upload datasets through dserver without requiring direct storage backend credentials.
+TypeScript/JavaScript client for [dserver](https://github.com/jic-dtool/dservercore),
+the REST API for the metadata of [dtool](https://github.com/jic-dtool/dtool)
+datasets. It is used by the dserver web interface,
+[dserver-webapp](https://github.com/jic-dtool/dserver-webapp).
 
 ## Features
 
-- **Download datasets** using signed URLs
-- **Upload new datasets** with progress tracking
-- **TypeScript-first** with full type definitions
-- **Browser and Node.js** compatible
-- **Zero dependencies** (uses native `fetch`)
-- **Progress callbacks** for large file operations
-- **Cancellation support** via AbortController
+- **Search and browse datasets**: search with free text and filters,
+  manifests, READMEs, server versions, user summaries
+- **Edit metadata**: tags, annotations, READMEs
+- **Administration**: users, base URIs, search and register permissions
+- **Dependency graphs** (dserver dependency graph plugin)
+- **Download and upload datasets** through signed URLs (dserver signed URL
+  plugin), without credentials for the storage backend, with progress
+  callbacks and cancellation via `AbortController`
+- **TypeScript-first** with full type definitions; ES module and CommonJS
+- **Browser and Node.js** (20 or later), uses the native `fetch`
+- **Vue 3 composables** in the separate entry point `dserver-client/vue`
 
 ## Installation
 
 ```bash
 npm install dserver-client
 ```
+
+Vue is an optional peer dependency, needed only for `dserver-client/vue`.
+
+## Searching and Editing Metadata
+
+```typescript
+import { DServerClient } from 'dserver-client';
+
+const client = new DServerClient({ baseUrl: 'https://dserver.example.com', token });
+
+const { data, pagination } = await client.searchDatasets(
+  { free_text: 'topography', tags: ['raw'] },
+  { page: 1, page_size: 10, sort: '-frozen_at' },
+);
+for (const dataset of data) console.log(dataset.uri, dataset.name);
+
+await client.addTag(data[0].uri, 'reviewed');
+await client.setAnnotation(data[0].uri, 'project', 'demo');
+const graph = await client.getDependencyGraph(data[0].uuid);
+```
+
+Further methods cover READMEs and manifests (`getReadme`, `setReadme`,
+`getManifest`), tags and annotations (`getTags`, `setTags`, `removeTag`,
+`getAnnotations`, `setAnnotations`, `deleteAnnotation`), the current user
+(`getMe`, `getMySummary`), administration (`listUsers`, `createUser`,
+`updateUser`, `listBaseURIs`, `grantSearchPermission`, ...) and the server
+(`getServerVersions`, `checkHealth`). See the type definitions for details.
 
 ## Quick Start
 
@@ -280,48 +314,14 @@ try {
 
 ## Vue.js Integration
 
-Example Vue 3 composable for dataset operations:
+Vue 3 composables with reactive state (loading, errors, progress):
 
 ```typescript
-// composables/useDataset.ts
-import { ref, computed } from 'vue';
-import { DServerClient, DatasetSignedURLsResponse } from 'dserver-client';
+import { useDServerClient, useDatasetDownload, useDatasetUpload } from 'dserver-client/vue';
 
-export function useDataset(serverUrl: string) {
-  const client = new DServerClient({ baseUrl: serverUrl });
-  const loading = ref(false);
-  const error = ref<Error | null>(null);
-  const urls = ref<DatasetSignedURLsResponse | null>(null);
-
-  async function loadDataset(uri: string, token: string) {
-    loading.value = true;
-    error.value = null;
-    client.setToken(token);
-
-    try {
-      urls.value = await client.getDatasetSignedUrls(uri);
-    } catch (e) {
-      error.value = e as Error;
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  async function downloadItem(identifier: string): Promise<Blob | null> {
-    if (!urls.value) return null;
-
-    const content = await client.downloadItem(urls.value, identifier);
-    return new Blob([content]);
-  }
-
-  return {
-    loading,
-    error,
-    urls,
-    loadDataset,
-    downloadItem
-  };
-}
+const { client } = useDServerClient({ baseUrl: 'https://dserver.example.com', token });
+const { loadDataset, manifest, progress } = useDatasetDownload(client);
+const { uploadDataset, progressPercent } = useDatasetUpload(client);
 ```
 
 ## Browser Support
@@ -333,7 +333,14 @@ The client uses standard Web APIs:
 
 Supported in all modern browsers (Chrome 63+, Firefox 57+, Safari 11.1+, Edge 79+).
 
-For Node.js, requires version 18+ (for native fetch support).
+Node.js 20 or later.
+
+## Releasing
+
+1. Update the version in `package.json` and the changelog, merge to `main`.
+2. Publish a GitHub release with the version as tag (e.g. `0.1.0`). The
+   `publish` workflow tests the package and publishes it to npm with
+   provenance, authenticated by npm trusted publishing.
 
 ## License
 

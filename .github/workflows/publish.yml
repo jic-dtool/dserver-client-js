@@ -1,0 +1,42 @@
+name: publish
+
+# Publishes the package to npm when a GitHub release is published. The tag
+# must match the version in package.json (e.g. tag 0.1.0 or v0.1.0).
+#
+# Authentication is npm trusted publishing (OpenID Connect): no npm token is
+# stored in the repository. Configure it once on npmjs.com, in the package's
+# settings: trusted publisher GitHub Actions, organization jic-dtool,
+# repository dserver-client-js, workflow publish.yml. npm adds a provenance
+# statement linking the package to this workflow run.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24" # npm 11.5 or later is needed for trusted publishing
+          registry-url: "https://registry.npmjs.org"
+      - name: Check that the tag matches the package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in package.json"
+            exit 1
+          fi
+      - run: npm install
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # prepublishOnly builds dist/ from scratch.
+      - run: npm publish --access public
