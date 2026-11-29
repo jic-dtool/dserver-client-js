@@ -84,9 +84,5 @@ export {
   parallelLimit,
 } from "./utils";
 
-// Vue composables (tree-shakeable - only imported when used)
-export {
-  useDServerClient,
-  useDatasetDownload,
-  useDatasetUpload,
-} from "./vue";
+// The Vue composables are in the separate entry point "dserver-client/vue",
+// so that the client works without Vue.
